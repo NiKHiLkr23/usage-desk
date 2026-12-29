@@ -96,10 +96,16 @@ A Chrome profile's Google email can differ from its OpenAI email. The returned O
 The panel may close while Chrome is active; sign-in continues. Reopen it to check the result.
 Removing an account stops tracking it and retains its local authentication files.
 
+## Switch Codex accounts (experimental)
+
+Quit ChatGPT desktop and end running Codex sessions. In Accounts, choose Switch beside a signed-in Codex profile and confirm the email. Keep both clients closed until verification finishes. Open a new CLI session and relaunch ChatGPT to check the desktop identity. To switch back, choose **Switch** beside the previous login. Clicking a row only changes the usage view.
+
+This build requires private file-based logins, the default ~/.codex home, and the desktop app's bundled Codex CLI. It exchanges the two auth.json files atomically, leaving the history and configuration directories in place. It checks identity through fresh instances of both engines and attempts to reverse the exchange if verification fails. The desktop UI can maintain its own session. Account-specific cloud history and expired sessions depend on OpenAI.
+
 ## What this app does and doesn't report
 
 Usage Desk displays the subscription data returned by each provider’s CLI. It does **not** expose every ChatGPT feature/model quota,
-redeem resets, run model turns, buy credits, or switch the active Codex desktop/CLI login.
+redeem resets, run model turns, or buy credits.
 API-key-only accounts cannot report ChatGPT-plan quotas. Unknown values stay unknown;
 a countdown reaching zero is not proof that a quota has replenished.
 

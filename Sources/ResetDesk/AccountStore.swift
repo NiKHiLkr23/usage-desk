@@ -80,7 +80,7 @@ struct PendingLogin {
             return
         }
         let cliHome = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path
-        accounts = [LocalAccount(id: "current", label: defaults.string(forKey: "currentAccountLabel") ?? "Current Codex account", home: cliHome, managed: false)]
+        accounts = [LocalAccount(id: "current", label: defaults.string(forKey: "currentAccountLabel") ?? "Current Codex account", home: cliHome, managed: false, chromeProfile: defaults.string(forKey: "currentChromeProfile"))]
         do { accounts += try storage.load() }
         catch { storageWritable = false; message = "Saved account settings could not be read. They have not been overwritten. Check accounts.json in ResetDesk’s Application Support folder." }
         if !accounts.contains(where: { $0.id == selectedID }) { selectedID = "current" }
@@ -139,6 +139,122 @@ struct PendingLogin {
         return client
     }
 
+    @Published private(set) var switching = false
+    @Published var switchNotice: String?
+
+    private struct LoginConfig: Decodable {
+        struct Config: Decodable { let cli_auth_credentials_store: String? }
+        let config: Config
+    }
+
+    private func verifyLogin(_ account: LocalAccount, executable: URL, expected: AccountState) async throws {
+        let probe = CodexClient(executable: executable, home: URL(fileURLWithPath: account.home),
+                                managed: account.managed, timeoutSeconds: 10)
+        do {
+            let settings = try await probe.call("config/read", as: LoginConfig.self)
+            guard settings.config.cli_auth_credentials_store == "file" else {
+                throw DeskError.message("Switching requires file-based Codex credentials.")
+            }
+            let result = try await probe.call("account/read", as: AccountRead.self)
+            guard result.account?.type == "chatgpt", let email = result.account?.email,
+                  email == expected.info?.email,
+                  result.workspaceRouting?.chatgptAccountId == expected.workspaceID else {
+                throw DeskError.message("The Codex identity changed. Refresh the accounts and try again.")
+            }
+        } catch {
+            await probe.close()
+            throw error
+        }
+        await probe.close()
+    }
+
+    func switchAccount(to target: LocalAccount) async -> Bool {
+        guard !isDemo, !switching, storageWritable, pendingLogin == nil,
+              let current = accounts.first, current.id == "current",
+              let index = accounts.firstIndex(of: target), target.managed, target.provider == .codex,
+              let old = states[current.id], let next = states[target.id],
+              let oldEmail = old.info?.email, let nextEmail = next.info?.email,
+              old.info?.type == "chatgpt", next.info?.type == "chatgpt",
+              target.expectedEmail.map({ $0.caseInsensitiveCompare(nextEmail) == .orderedSame }) ?? true else {
+            switchNotice = "Check both Codex sign-ins and finish any pending login before switching."
+            return false
+        }
+        guard oldEmail != nextEmail || old.workspaceID != next.workspaceID else {
+            switchNotice = "This account is already active."
+            return false
+        }
+        let home = URL(fileURLWithPath: current.home)
+        let desktopID = "com.openai.codex"
+        guard home.path == FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path,
+              let desktop = NSWorkspace.shared.urlForApplication(withBundleIdentifier: desktopID)?
+                .appendingPathComponent("Contents/Resources/codex-cli/bin/codex"),
+              FileManager.default.isExecutableFile(atPath: desktop.path) else {
+            switchNotice = "This prototype requires the default ~/.codex home and the ChatGPT desktop app with its bundled Codex CLI."
+            return false
+        }
+        func requireClosedDesktop() throws {
+            guard NSRunningApplication.runningApplications(withBundleIdentifier: desktopID).isEmpty else {
+                throw DeskError.message("Quit ChatGPT desktop with ⌘Q, then try again.")
+            }
+        }
+        switching = true
+        switchNotice = "Checking both Codex logins…"
+        defer {
+            switching = false
+            Task { await refreshAll() }
+        }
+        do {
+            try requireClosedDesktop()
+            let action = try CodexSwitch(current: home, saved: target, root: storage.root)
+            for id in [current.id, target.id] {
+                await refreshes[id]?.value
+                clientIDs[id] = nil
+                await clients.removeValue(forKey: id)?.close()
+            }
+            let cli = URL(fileURLWithPath: executablePath)
+            try await verifyLogin(current, executable: cli, expected: old)
+            try await verifyLogin(target, executable: cli, expected: next)
+            try await verifyLogin(current, executable: desktop, expected: old)
+            try requireClosedDesktop()
+            switchNotice = "Verifying the new login…"
+            try action.exchange()
+            states[current.id] = nil
+            states[target.id] = nil
+            var updated = accounts
+            updated[0].label = target.label
+            updated[0].chromeProfile = target.chromeProfile
+            updated[0].expectedEmail = nil
+            updated[index].label = current.label == "Current Codex account" ? oldEmail : current.label
+            updated[index].chromeProfile = current.chromeProfile
+            updated[index].expectedEmail = oldEmail
+            do {
+                try await verifyLogin(current, executable: cli, expected: next)
+                try await verifyLogin(current, executable: desktop, expected: next)
+                try await verifyLogin(target, executable: cli, expected: old)
+                try storage.save(updated)
+            } catch {
+                do { try action.exchange() }
+                catch {
+                    states[current.id] = nil
+                    states[target.id] = nil
+                    throw DeskError.message("Rollback failed. Check both account emails before using Codex or reconnecting.")
+                }
+                throw DeskError.message("Restored the previous login. " + error.localizedDescription)
+            }
+            preferences.set(target.label, forKey: "currentAccountLabel")
+            preferences.set(target.chromeProfile, forKey: "currentChromeProfile")
+            accounts = updated
+            states[current.id] = AccountState(info: next.info, workspaceID: next.workspaceID)
+            states[target.id] = AccountState(info: old.info, workspaceID: old.workspaceID)
+            selectedID = current.id
+            switchNotice = "Both Codex engines verified the login. Open a new CLI session and relaunch ChatGPT to check the desktop account."
+            return true
+        } catch {
+            switchNotice = error.localizedDescription
+            return false
+        }
+    }
+
     func refreshAll() async {
         await withTaskGroup(of: Void.self) { group in
             for account in accounts where pendingLogin?.accountID != account.id {
@@ -148,7 +264,7 @@ struct PendingLogin {
     }
 
     func refresh(_ id: String) async {
-        guard !isDemo else { return }
+        guard !switching, !isDemo else { return }
         if let task = refreshes[id] { return await task.value }
         guard let account = accounts.first(where: { $0.id == id }), pendingLogin?.accountID != id else { return }
         let task = Task { @MainActor in

@@ -4,6 +4,7 @@ import ResetDeskCore
 struct DashboardView: View {
     @ObservedObject var store: AccountStore
     @ObservedObject var navigation: DeskNavigation
+    @State private var switchTarget: LocalAccount?
     @State private var confirmingQuit = false
     @Environment(\.colorScheme) private var colorScheme
     private var tab: String { navigation.usageTab }
@@ -46,6 +47,18 @@ struct DashboardView: View {
             footer
         }.foregroundStyle(DeskTheme.text).background(DeskTheme.background)
             .onChange(of: store.selectedID) { _, id in Task { await store.refresh(id) } }
+            .alert("Switch Codex account?", isPresented: Binding(
+                get: { switchTarget != nil }, set: { if !$0 { switchTarget = nil } }
+            ), presenting: switchTarget) { target in
+                Button("Cancel", role: .cancel) {}
+                Button("Switch Account") {
+                    Task {
+                        if await store.switchAccount(to: target) { navigation.exchangedAccounts(target.id) }
+                    }
+                }
+            } message: { target in
+                Text("Use \(store.states[target.id]?.info?.email ?? target.label) for Codex? Quit ChatGPT and end running Codex CLI sessions first. The previous login moves to this saved profile. Chat history stays in place. Keep both apps closed during verification.")
+            }
             .alert("Quit Usage desk?", isPresented: $confirmingQuit) {
                 Button("Cancel", role: .cancel) { }
                 Button("Quit", role: .destructive) { store.shutdown(); NSApp.terminate(nil) }
@@ -65,6 +78,17 @@ struct DashboardView: View {
                 Button("Manage accounts") { AppWindows.showAccounts(store, selectedID: store.selected?.id) }
                     .buttonStyle(.plain).font(.system(size: 11, weight: .medium))
             }.padding(.vertical, 6)
+            if let notice = store.switchNotice {
+                HStack {
+                    if store.switching { ProgressView().controlSize(.small) }
+                    Text(notice).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                    Spacer()
+                    if !store.switching {
+                        Button { store.switchNotice = nil } label: { Image(systemName: "xmark") }
+                            .buttonStyle(DeskIconButton()).accessibilityLabel("Dismiss switch message")
+                    }
+                }.deskCard()
+            }
             TimelineView(.periodic(from: .now, by: 30)) { context in
                 VStack(spacing: 6) {
                     ForEach(store.accounts) { account in
@@ -104,6 +128,16 @@ struct DashboardView: View {
                 .accessibilityAddTraits(store.selected?.id == account.id ? .isSelected : [])
                 .accessibilityLabel("\(account.provider.title), \(account.label), \(summary.title), \(summary.detail ?? "")")
                 .help("View usage for \(account.label)")
+            if !store.isDemo, account.provider == .codex, store.states[account.id]?.info?.type == "chatgpt" {
+                if account.managed {
+                    Button("Switch") { switchTarget = account }
+                        .buttonStyle(DeskButton()).font(.system(size: 10)).fixedSize()
+                        .accessibilityLabel("Switch Codex account to \(account.label)")
+                        .disabled(store.pendingLogin != nil)
+                } else {
+                    Text("Active").font(.system(size: 10, weight: .medium)).foregroundStyle(DeskTheme.status)
+                }
+            }
             AnimatedDeskIconButton(kind: .gear, title: "Account settings for \(account.label)") {
                 navigation.accountScrollID = account.id
                 AppWindows.showAccounts(store, selectedID: account.id)

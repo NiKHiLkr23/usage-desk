@@ -43,6 +43,11 @@ import ResetDeskCore
         accountDrafts[key] = draft
         return draft
     }
+    func exchangedAccounts(_ id: String) {
+        let previous = accountDrafts["current"]
+        accountDrafts["current"] = accountDrafts[id]
+        accountDrafts[id] = previous
+    }
     func createdAccount(_ id: String) {
         accountDrafts[id] = accountDrafts.removeValue(forKey: "new")
         accountSelection = id
@@ -92,6 +97,7 @@ struct DeskRootView: View {
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(DeskTheme.background).foregroundStyle(DeskTheme.text).tint(DeskTheme.text).deskAppearance()
+            .disabled(store.switching)
             .onChange(of: navigation.page) { _, _ in ThemeRevealTransition.shared.cancel() }
             .onChange(of: store.connectionCompleted) { _, connection in
                 guard connection != nil else { return }

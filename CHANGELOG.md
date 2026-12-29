@@ -2,6 +2,7 @@
 
 ## Unreleased — 0.1.1
 
+- Switch between saved Codex logins in Accounts. Usage Desk checks the new identity with both the standalone CLI and the desktop app’s bundled CLI, and attempts to restore the previous login if verification fails.
 - Optional coffee button keeps your Mac awake until toggled off or the app quits, with a continuous Pour animation, Reduce Motion support, and no change to display-sleep settings.
 - Matching interactive coffee animation on the website, with clear browser-only behavior.
 

@@ -46,7 +46,7 @@ struct AccountManagerView: View {
                         Label("Codex CLI", systemImage: "person.crop.circle").font(.system(size: 13, weight: .medium))
                         Text(store.states[id]?.info?.email ?? "No account email reported").textSelection(.enabled)
                         if let error = store.states[id]?.error { Text(error).foregroundStyle(DeskTheme.amber) }
-                        Text("This is the sign-in already used by your Codex CLI. Usage desk reads it without replacing it.").foregroundStyle(DeskTheme.muted)
+                        Text("This is the sign-in already used by your Codex CLI. Use Switch in the Accounts tab to exchange it with a saved Codex login.").foregroundStyle(DeskTheme.muted)
                         Text("To sign in or change it, run codex login in Terminal. For your other Chrome accounts, use Add account to keep their sign-ins separate.").foregroundStyle(DeskTheme.muted)
                         Button("View this account") { store.selectedID = id; AppWindows.showDashboard(store) }.buttonStyle(AccentButton())
                         Text(account.home).font(.system(size: 10, design: .monospaced)).foregroundStyle(DeskTheme.muted).textSelection(.enabled)

@@ -86,7 +86,7 @@ public actor CodexClient {
     }
 
     public func call<T: Decodable & Sendable>(_ method: String, params: [String: String]? = nil, as type: T.Type) async throws -> T {
-        guard ["account/read", "account/rateLimits/read", "account/login/start", "account/login/cancel"].contains(method) else { throw DeskError.message("This is a read-only usage app. That operation is unavailable.") }
+        guard ["config/read", "account/read", "account/rateLimits/read", "account/login/start", "account/login/cancel"].contains(method) else { throw DeskError.message("This is a read-only usage app. That operation is unavailable.") }
         try await connect()
         // account/read requires a params object even when no options are set.
         let data = try await request(method, params: params ?? [:])

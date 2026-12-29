@@ -32,12 +32,17 @@ flowchart LR
 Each `CodexClient` owns one subprocess and pipe pair. Readability handlers feed a buffered
 `AsyncStream<Data>` per process, avoiding the macOS shared blocking reader behavior of
 `FileHandle.bytes`. Requests have timeouts. Client generations and login attempt IDs discard
-stale replies. The allowed public calls are account/read, account/rateLimits/read,
+stale replies. The allowed public calls are config/read, account/read, account/rateLimits/read,
 account/login/start, and account/login/cancel. Initialization is internal protocol setup.
 
 The current CLI profile uses the user's existing Codex home. Added profiles have distinct
 local homes and use Codex's file credential store unless device policy overrides it.
-The app does not overwrite the current CLI auth or switch the desktop app's active account.
+Only a confirmed Switch action exchanges the two private `auth.json` files with macOS
+`renamex_np(RENAME_SWAP)`. The app pauses polling, closes both cached clients and checks
+file storage and identity with fresh Codex processes. It checks the incoming login with the
+standalone and desktop-bundled CLIs and checks the outgoing login in the saved home.
+Verification or metadata-save errors trigger a reverse exchange. The file exchange is atomic.
+Profile labels and browser preferences are saved separately, so check emails after an interruption.
 
 ## Compatibility
 

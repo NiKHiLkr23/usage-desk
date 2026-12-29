@@ -13,6 +13,8 @@ travels with each stored profile; pre-provider saved profiles decode as Codex.
 Use provider marks in the selected account header, quick account list, account menu, and
 management sidebar. Provider text/tooltips/accessibility labels identify the icons.
 
+Selecting a row changes the usage view. Active marks the default Codex login. Switch is a separate, confirmed action beside signed-in saved Codex profiles. Keep progress, failure and recovery feedback visible in Accounts.
+
 Codex keeps the existing isolated browser sign-in flow. Claude connects an existing CLI
 configuration directory, defaulting to ~/.claude. This matches the CLI identity used by T3
 without replacing it. Users can choose a different configuration directory for another
