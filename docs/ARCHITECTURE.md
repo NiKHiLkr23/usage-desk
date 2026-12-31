@@ -38,11 +38,13 @@ account/login/start, and account/login/cancel. Initialization is internal protoc
 The current CLI profile uses the user's existing Codex home. Added profiles have distinct
 local homes and use Codex's file credential store unless device policy overrides it.
 Only a confirmed Switch action exchanges the two private `auth.json` files with macOS
-`renamex_np(RENAME_SWAP)`. The app pauses polling, closes both cached clients and checks
-file storage and identity with fresh Codex processes. It checks the incoming login with the
-standalone and desktop-bundled CLIs and checks the outgoing login in the saved home.
-Verification or metadata-save errors trigger a reverse exchange. The file exchange is atomic.
-Profile labels and browser preferences are saved separately, so check emails after an interruption.
+`renamex_np(RENAME_SWAP)`. The app pauses polling, closes both cached clients, and checks
+file storage and identity with fresh Codex processes (verifying the two independent homes in
+parallel while keeping `~/.codex` checks sequential). It verifies the incoming login with the
+standalone CLI—and ChatGPT desktop's bundled CLI when installed—and verifies the outgoing
+login in the saved home. Verification or metadata-save errors trigger a reverse exchange. The
+file exchange is atomic; profile labels and browser preferences are saved separately, so check
+emails after an interruption.
 
 ## Compatibility
 
