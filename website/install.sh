@@ -175,7 +175,7 @@ main() {
     finish_step 'Mac requirements checked'
 
     # Bump only after reviewing and testing a new source commit. Never execute a moving branch.
-    source_commit=7c23432789f445dc8facb89e01154ada14066b98
+    source_commit=e77293f29973865189023d7cbf411ffddcfcc5de
     source_version=0.1.1
     source_repository=https://github.com/NiKHiLkr23/usage-desk.git
     umask 077
