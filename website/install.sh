@@ -175,8 +175,8 @@ main() {
     finish_step 'Mac requirements checked'
 
     # Bump only after reviewing and testing a new source commit. Never execute a moving branch.
-    source_commit=e77293f29973865189023d7cbf411ffddcfcc5de
-    source_version=0.1.1
+    source_commit=3563bd60cd8e27ece795eca6044a2a8862036a78
+    source_version=0.1.2
     source_repository=https://github.com/NiKHiLkr23/usage-desk.git
     umask 077
     work_dir=$(mktemp -d "${TMPDIR:-/tmp}/usage-desk-install.XXXXXX")
