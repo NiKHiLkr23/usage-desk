@@ -4,6 +4,7 @@ import SwiftUI
 struct AnimatedDeskIconButton: View {
     let kind: DeskMotionIcon
     let title: String
+    var size: CGFloat = 32
     var action: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
@@ -15,7 +16,7 @@ struct AnimatedDeskIconButton: View {
         return Button(action: action) {
             DeskMotionGlyph(kind: kind, frame: motionAllowed ? motion : DeskIconMotionFrame())
                 .accessibilityHidden(true)
-        }.buttonStyle(DeskIconButton())
+        }.buttonStyle(DeskIconButton(size: size))
             .onHover { inside in
                 guard inside != hovering else { return }
                 hovering = inside
