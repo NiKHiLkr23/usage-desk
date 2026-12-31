@@ -130,4 +130,33 @@ final class NavigationTests: XCTestCase {
         XCTAssertEqual(navigation.usageTab, "usage")
     }
 
+    @MainActor func testExchangedAccountsClearsSwappedDraftsWithoutTouchingOtherDrafts() {
+        let navigation = DeskNavigation()
+        let current = LocalAccount(id: "current", label: "Current Codex account", home: "/unused/current", managed: false)
+        let work = LocalAccount(id: "work", label: "Work", home: "/unused/work", expectedEmail: "work@example.com")
+        let claude = LocalAccount(id: "lab", label: "Side projects", home: "/unused/claude", managed: false, provider: .claude)
+
+        let oldCurrentDraft = navigation.draft(for: current)
+        let oldWorkDraft = navigation.draft(for: work)
+        let claudeDraft = navigation.draft(for: claude)
+        let newDraft = navigation.draft(for: nil)
+        newDraft.label = "Unsaved account"
+
+        navigation.exchangedAccounts("work")
+
+        let updatedCurrent = LocalAccount(id: "current", label: "Work", home: "/unused/current", managed: false)
+        let updatedWork = LocalAccount(id: "work", label: "personal@example.com", home: "/unused/work", expectedEmail: "personal@example.com")
+
+        let freshCurrentDraft = navigation.draft(for: updatedCurrent)
+        let freshWorkDraft = navigation.draft(for: updatedWork)
+        XCTAssertFalse(freshCurrentDraft === oldCurrentDraft)
+        XCTAssertFalse(freshWorkDraft === oldWorkDraft)
+        XCTAssertEqual(freshCurrentDraft.label, "Work")
+        XCTAssertEqual(freshWorkDraft.label, "personal@example.com")
+        XCTAssertEqual(freshWorkDraft.email, "personal@example.com")
+        XCTAssertTrue(navigation.draft(for: claude) === claudeDraft)
+        XCTAssertTrue(navigation.draft(for: nil) === newDraft)
+        XCTAssertEqual(navigation.draft(for: nil).label, "Unsaved account")
+    }
+
 }

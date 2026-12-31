@@ -12,11 +12,16 @@ The production website is configured for separate, cookie-free aggregate analyti
 
 ## What is stored
 
-The current Codex CLI account stays in its existing Codex home (normally `~/.codex`). Additional Codex accounts
+The current Codex CLI login lives in its Codex home (normally `~/.codex`). Additional Codex accounts
 use `~/Library/Application Support/ResetDesk/accounts/<uuid>/`. Codex manages their authentication
 and refresh credentials locally. Metadata is `accounts.json` in the parent support folder;
 preferences use macOS UserDefaults. The app does not promise that credentials are stored in Keychain:
 managed profiles explicitly request Codex's file credential store unless policy overrides it.
+
+Confirming **Switch** exchanges the default and saved Codex login files without parsing their
+contents in Usage Desk. The previous login moves to the saved profile. Usage Desk updates labels,
+browser preferences and the saved profile’s expected email, and asks both Codex engines to verify
+identity. Other clients sharing the default login may pick up the change on restart.
 
 Removing a profile removes it from tracking; the authentication directory remains. To erase retained
 credentials, first quit Usage Desk, identify the correct isolated directory, and remove it yourself.

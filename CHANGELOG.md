@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased — 0.1.1
+## 0.1.2
+
+- Switch between saved Codex logins in Accounts with a compact Switch action, green-dot Active status pill, and unified row hover/selection surface. Usage Desk verifies the new identity with the standalone Codex CLI (and ChatGPT desktop’s bundled CLI when installed) and attempts to restore the previous login if verification fails.
+- Matching interactive Switch preview and updated Accounts row layout on the website.
+- Fixed stale Account Manager drafts after exchanging accounts and stabilized the CoffeeMotion visibility test on Intel CI runners.
+
+## 0.1.1
 
 - Optional coffee button keeps your Mac awake until toggled off or the app quits, with a continuous Pour animation, Reduce Motion support, and no change to display-sleep settings.
 - Matching interactive coffee animation on the website, with clear browser-only behavior.

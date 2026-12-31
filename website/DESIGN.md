@@ -29,8 +29,10 @@ fully rounded; command fields and the app frame use softer rectangular corners.
   Provider switching changes quotas/reset availability. Gears open the chosen account without changing
   the viewed account. Editing display names is memory-only and gives Saved feedback.
   The menu-bar entry toggles the panel. No Add account, sign-in, reconnect, removal, Quit, CLI path,
-  launch-at-login, or real provider calls are exposed. The coffee control is an explicitly approved
-  exception for a visual-only interaction; it never requests a wake lock or macOS access. Preferences intentionally shows only previewable controls.
+  launch-at-login, or real provider calls are exposed. The coffee control and sample Codex Switch
+  control are explicitly approved visual-only exceptions; the coffee button never requests a wake lock
+  or macOS access, and Switch only toggles the active sample `example.com` Codex profile in memory
+  via a native `<dialog>` confirmation and inline status banner (resetting on reload). Preferences intentionally shows only previewable controls.
   Keep the hero free of preview/sample captions. Explain sample data on the Privacy page.
   The interface is a reconstruction, not a native screenshot.
   Keep Usage readable without JavaScript. Fixed panel height prevents layout shifts on page navigation.

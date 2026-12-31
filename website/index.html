@@ -66,7 +66,7 @@
       "description": "Free, open-source macOS menu bar app for Codex and Claude usage limits, reset countdowns, multiple accounts, and earned resets reported by Codex. Currently distributed as source code only.",
       "operatingSystem": "macOS 14 or later",
       "applicationCategory": "UtilitiesApplication",
-      "softwareVersion": "0.1.1",
+      "softwareVersion": "0.1.2",
       "softwareRequirements": "Swift 6 or newer to build; Codex CLI with ChatGPT sign-in, or Claude Code CLI with Pro/Max sign-in.",
       "isAccessibleForFree": true,
       "license": "https://github.com/NiKHiLkr23/usage-desk/blob/main/LICENSE",
@@ -88,6 +88,7 @@
         "Quota reset countdowns",
         "Earned resets reported by Codex",
         "Multiple account usage viewing",
+        "Switch saved Codex logins with identity verification and rollback",
         "Local credentials; no intermediary server",
         "Keep awake until toggled off or the app quits"
       ],
@@ -170,14 +171,14 @@
                 <div class="preview-tabs preview-reset-tabs" data-reset-tabs data-index="0" role="tablist" aria-label="Reset types"><span class="preview-tab-indicator" aria-hidden="true"></span><button type="button" data-reset-tab="earned" id="preview-reset-earned" role="tab" aria-selected="true" aria-controls="preview-earned-panel">Earned</button><button type="button" data-reset-tab="schedule" id="preview-reset-schedule" role="tab" aria-selected="false" aria-controls="preview-schedule-panel" tabindex="-1">Schedule</button></div>
                 <div id="preview-earned-panel" role="tabpanel" aria-labelledby="preview-reset-earned" data-reset-earned-panel><div data-reset-content></div></div><div id="preview-schedule-panel" role="tabpanel" aria-labelledby="preview-reset-schedule" data-reset-schedule-panel hidden></div>
               </section>
-              <section id="preview-accounts" role="tabpanel" aria-labelledby="preview-tab-accounts" tabindex="0" hidden><div class="preview-accounts-heading"><span>Your accounts</span><span>3 profiles</span><button type="button" class="preview-link-button" data-manage-selected>Manage accounts</button></div><div data-account-rows></div></section>
+              <section id="preview-accounts" role="tabpanel" aria-labelledby="preview-tab-accounts" tabindex="0" hidden><div class="preview-accounts-heading"><span>Your accounts</span><span>3 profiles</span><button type="button" class="preview-link-button" data-manage-selected>Manage accounts</button></div><div class="preview-switch-notice" data-switch-notice role="status" aria-live="polite" hidden></div><div data-account-rows></div></section>
             </div>
           </div>
           <section class="preview-settings" data-preview-details-page aria-label="Account settings" hidden>
             <h2>Edit account</h2><form data-name-form><label for="preview-name">Display name</label><div class="preview-input-row"><input id="preview-name" data-preview-label maxlength="80" autocomplete="off" spellcheck="false"><button type="submit" class="preview-button" data-save-name disabled>Save</button></div><p class="preview-feedback" role="status" data-name-feedback></p></form><div class="preview-reset-card" data-detail-identity></div><button type="button" class="preview-button preview-primary" data-detail-usage>View usage</button>
           </section>
           <section class="preview-settings" data-preview-preferences-page aria-label="Preferences" hidden>
-            <p class="preview-note">Theme follows your system by default. Use the icon to override it.</p><label class="preview-check"><input type="checkbox" data-menu-quota checked>Show quota in menu bar</label><label class="preview-refresh-label">Refresh usage<select data-preview-interval><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option></select></label><p class="preview-note preview-settings-note">The native app keeps account data on your Mac.</p><div class="preview-version"><span>Usage Desk <span data-preview-version>0.1.1</span></span><a href="https://github.com/NiKHiLkr23/usage-desk/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Release notes ↗</a></div>
+            <p class="preview-note">Theme follows your system by default. Use the icon to override it.</p><label class="preview-check"><input type="checkbox" data-menu-quota checked>Show quota in menu bar</label><label class="preview-refresh-label">Refresh usage<select data-preview-interval><option value="60">Every minute</option><option value="120">Every 2 minutes</option><option value="300">Every 5 minutes</option></select></label><p class="preview-note preview-settings-note">The native app keeps account data on your Mac.</p><div class="preview-version"><span>Usage Desk <span data-preview-version>0.1.2</span></span><a href="https://github.com/NiKHiLkr23/usage-desk/blob/main/CHANGELOG.md" target="_blank" rel="noopener noreferrer">Release notes ↗</a></div>
           </section>
           <footer class="preview-footer" data-preview-footer>
             <span class="preview-live-dot" aria-hidden="true"></span><span data-preview-status>Live · 3 secs</span>
@@ -195,6 +196,14 @@
             <span class="visually-hidden" id="preview-coffee-help">On the Mac app, this prevents idle system sleep until turned off or quit. This website only previews the animation.</span>
           </footer>
         </div>
+        <dialog class="preview-switch-dialog" data-switch-dialog aria-labelledby="preview-switch-title">
+          <h2 id="preview-switch-title">Switch Codex account?</h2>
+          <p data-switch-dialog-copy></p>
+          <form method="dialog" class="preview-dialog-actions">
+            <button type="submit" class="preview-button" value="cancel" autofocus>Cancel</button>
+            <button type="submit" class="preview-button preview-primary" value="confirm">Switch Account</button>
+          </form>
+        </dialog>
       </div>
       <noscript><p class="preview-note">Enable JavaScript to try the controls.</p></noscript>
     </figure>
@@ -204,7 +213,7 @@
     <h2 id="features-title">A quick check.<br>Then back to work.</h2>
     <div class="feature-list">
       <div><h3>See what’s left</h3><p>Five-hour and weekly quotas, with a countdown to each reset.</p></div>
-      <div><h3>Keep accounts together</h3><p>Keep Codex and Claude accounts together. Choose whose usage to view.</p></div>
+      <div><h3>Track &amp; switch accounts</h3><p>Keep Codex and Claude accounts together. View any account’s usage or switch your active Codex login.</p></div>
       <div><h3>Find available resets</h3><p>See the earned resets reported by Codex, alongside your usage.</p></div>
       <div><h3>Keep your Mac awake</h3><p>Click the coffee cup to prevent idle sleep while you work. Click again to turn it off.</p></div>
     </div>
@@ -216,7 +225,7 @@
       <ol class="setup-steps">
         <li><h3>Install Usage Desk</h3><p>Run the <a href="#get-started">source installer</a>, then open Usage Desk from your Applications folder. The installer builds the app; it does not install or sign in to either CLI.</p></li>
         <li><h3>Connect your accounts</h3><p><strong>Codex:</strong> Your current CLI account is picked up automatically if signed in. Use Add account → Codex for another OpenAI account.</p><p><strong>Claude:</strong> Choose Add account → Claude, enter a label, and connect your signed-in Claude CLI profile. Claude accounts are not added automatically.</p></li>
-        <li><h3>Check from the menu bar</h3><p>Select an account to view its reported limits and reset times. Usage refreshes in the background; selecting an account does not switch your CLI or T3 sign-in.</p></li>
+        <li><h3>Check from the menu bar</h3><p>Select an account to view its reported limits and reset times. Clicking a row only changes what you view; use Switch beside a saved Codex profile to exchange your active Codex login.</p></li>
       </ol>
     </div>
   </section>
@@ -234,7 +243,7 @@
       <details><summary>Does it show every ChatGPT limit?</summary><p>It shows the usage windows and earned resets returned by Codex. ChatGPT model or feature limits that Codex doesn’t expose won’t appear here.</p></details>
       <details><summary>Does it support Claude?</summary><p>Yes. Open Add account, select Claude, and connect your existing signed-in Claude Code CLI profile (normally ~/.claude). It is not added automatically. Pro and Max usage windows are read without sending a model prompt. Claude’s experimental CLI protocol may require updates.</p></details>
       <details><summary>Can I monitor multiple Codex accounts?</summary><p>Yes. Connect each OpenAI account separately, optionally choosing a Chrome profile for sign-in, then select whose Codex usage to view. Credentials stay on your Mac.</p></details>
-      <details><summary>Does choosing an account switch Codex too?</summary><p>It selects the usage you’re viewing in Usage Desk. Your active Codex desktop, CLI, and T3 sign-ins stay unchanged.</p></details>
+      <details><summary>Does choosing an account switch Codex too?</summary><p>Selecting a row only changes the usage view. To change the default Codex login, quit ChatGPT desktop (if installed), end CLI sessions, then choose Switch beside a saved Codex account and confirm its email. Reopen clients after verification. This experimental feature requires private file-based logins and the default Codex home, and also verifies ChatGPT desktop’s bundled CLI when installed.</p></details>
       <details><summary>Can Usage Desk redeem an earned reset?</summary><p>Usage Desk displays the earned resets returned by Codex. It does not redeem them or run model requests.</p></details>
       <details><summary>What does the coffee button do?</summary><p>In the Mac app, it prevents idle system sleep until you turn it off or quit Usage Desk. The coffee keeps moving while it’s on. Display sleep, closing the lid, and manually putting your Mac to sleep still follow macOS settings. It starts off each time you open the app. On this website, the button only previews the animation.</p></details>
       <details><summary>Is it free?</summary><p>Yes. The app and its original artwork are MIT licensed. OpenAI and Anthropic subscriptions are separate.</p></details>

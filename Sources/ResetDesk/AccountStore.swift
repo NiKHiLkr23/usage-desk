@@ -27,6 +27,36 @@ struct PendingLogin {
     var url: URL? { flow.url }
 }
 
+struct SwitchNotice: Equatable {
+    enum Kind: Equatable { case progress, success, error }
+    var kind: Kind
+    var message: String
+}
+
+enum SwitchEligibility: Equatable {
+    case available
+    case alreadyActive
+    case unavailable(String)
+}
+
+struct CodexSwitchEnvironment {
+    var defaultCodexHome: () -> URL = {
+        FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex")
+    }
+    var desktopAppURL: () -> URL? = {
+        NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.openai.codex")
+    }
+    var isDesktopRunning: () -> Bool = {
+        !NSRunningApplication.runningApplications(withBundleIdentifier: "com.openai.codex").isEmpty
+    }
+    var isExecutableFile: (String) -> Bool = {
+        FileManager.default.isExecutableFile(atPath: $0)
+    }
+    var verifyLogin: (@Sendable (LocalAccount, URL, AccountState) async throws -> Void)? = nil
+
+    static let live = CodexSwitchEnvironment()
+}
+
 @MainActor final class AccountStore: ObservableObject {
     let isDemo: Bool
     let keepAwake = KeepAwakeController()
@@ -44,6 +74,8 @@ struct PendingLogin {
     @Published var showMenuPercent: Bool { didSet { preferences.set(showMenuPercent, forKey: "showMenuPercent") } }
     @Published var executablePath: String { didSet { preferences.set(executablePath, forKey: "codexExecutable") } }
     private let storage: AccountStorage
+    private let switchEnvironment: CodexSwitchEnvironment
+    private let autoRefreshAfterSwitch: Bool
     private var storageWritable = true
     private var clients: [String: CodexClient] = [:]
     private var claudeClients: [String: ClaudeClient] = [:]
@@ -65,6 +97,8 @@ struct PendingLogin {
 
     init(demo: Bool = ProcessInfo.processInfo.environment["USAGE_DESK_DEMO"] == "1" || Bundle.main.object(forInfoDictionaryKey: "UsageDeskDemo") as? Bool == true) {
         isDemo = demo
+        switchEnvironment = .live
+        autoRefreshAfterSwitch = true
         let defaults = demo ? UserDefaults(suiteName: "in.nikhilkr.resetdesk.demo")! : UserDefaults.standard
         preferences = defaults
         selectedID = defaults.string(forKey: "selectedAccount") ?? "current"
@@ -80,7 +114,7 @@ struct PendingLogin {
             return
         }
         let cliHome = ProcessInfo.processInfo.environment["CODEX_HOME"] ?? FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex").path
-        accounts = [LocalAccount(id: "current", label: defaults.string(forKey: "currentAccountLabel") ?? "Current Codex account", home: cliHome, managed: false)]
+        accounts = [LocalAccount(id: "current", label: defaults.string(forKey: "currentAccountLabel") ?? "Current Codex account", home: cliHome, managed: false, chromeProfile: defaults.string(forKey: "currentChromeProfile"))]
         do { accounts += try storage.load() }
         catch { storageWritable = false; message = "Saved account settings could not be read. They have not been overwritten. Check accounts.json in ResetDesk’s Application Support folder." }
         if !accounts.contains(where: { $0.id == selectedID }) { selectedID = "current" }
@@ -96,6 +130,28 @@ struct PendingLogin {
                 await self?.refreshAll()
             }
         }
+    }
+
+    init(
+        storageRoot: URL,
+        preferences: UserDefaults,
+        accounts: [LocalAccount],
+        states: [String: AccountState],
+        executablePath: String = "/usr/local/bin/codex",
+        switchEnvironment: CodexSwitchEnvironment = .live
+    ) {
+        isDemo = false
+        self.preferences = preferences
+        self.switchEnvironment = switchEnvironment
+        autoRefreshAfterSwitch = false
+        selectedID = accounts.first?.id ?? "current"
+        refreshInterval = 60
+        showMenuPercent = true
+        self.executablePath = executablePath
+        claudeExecutablePath = "/usr/local/bin/claude"
+        storage = AccountStorage(root: storageRoot)
+        self.accounts = accounts
+        self.states = states
     }
 
     static func findCodex() -> String {
@@ -139,6 +195,188 @@ struct PendingLogin {
         return client
     }
 
+    @Published private(set) var switching = false
+    @Published private(set) var switchingTargetID: String?
+    @Published var switchNotice: SwitchNotice?
+
+    private struct LoginConfig: Decodable {
+        struct Config: Decodable { let cli_auth_credentials_store: String? }
+        let config: Config
+    }
+
+    private static func liveVerifyLogin(_ account: LocalAccount, executable: URL, expected: AccountState) async throws {
+        let probe = CodexClient(executable: executable, home: URL(fileURLWithPath: account.home),
+                                managed: account.managed, timeoutSeconds: 10)
+        try await withTaskCancellationHandler {
+            do {
+                let settings = try await probe.call("config/read", as: LoginConfig.self)
+                guard settings.config.cli_auth_credentials_store == "file" else {
+                    throw DeskError.message("Switching requires file-based Codex credentials.")
+                }
+                let result = try await probe.call("account/read", as: AccountRead.self)
+                guard result.account?.type == "chatgpt",
+                      let email = result.account?.email,
+                      let expectedEmail = expected.info?.email,
+                      email.caseInsensitiveCompare(expectedEmail) == .orderedSame,
+                      result.workspaceRouting?.chatgptAccountId == expected.workspaceID else {
+                    throw DeskError.message("The Codex identity changed. Refresh the accounts and try again.")
+                }
+            } catch {
+                await probe.close()
+                throw error
+            }
+            await probe.close()
+        } onCancel: {
+            Task { await probe.close() }
+        }
+    }
+
+    func switchEligibility(for target: LocalAccount) -> SwitchEligibility {
+        guard !isDemo else { return .unavailable("Sample accounts cannot be switched in demo mode.") }
+        guard !switching else { return .unavailable("Wait for the current account switch to finish.") }
+        guard storageWritable else { return .unavailable("Repair saved account settings before switching.") }
+        guard pendingLogin == nil else { return .unavailable("Finish or cancel the pending sign-in before switching.") }
+        guard let current = accounts.first, current.id == "current",
+              accounts.contains(target), target.managed, target.provider == .codex else {
+            return .unavailable("Only saved Codex profiles can be switched.")
+        }
+        guard let old = states[current.id], old.info?.type == "chatgpt", let oldEmail = old.info?.email else {
+            return .unavailable("Sign in to the active Codex CLI account first.")
+        }
+        guard let next = states[target.id], next.info?.type == "chatgpt", let nextEmail = next.info?.email else {
+            return .unavailable("Sign in to this saved Codex profile first.")
+        }
+        if let expected = target.expectedEmail, expected.caseInsensitiveCompare(nextEmail) != .orderedSame {
+            return .unavailable("Connected email does not match the expected email for this profile.")
+        }
+        if oldEmail.caseInsensitiveCompare(nextEmail) == .orderedSame && old.workspaceID == next.workspaceID {
+            return .alreadyActive
+        }
+        return .available
+    }
+
+    func switchAccount(to target: LocalAccount) async -> Bool {
+        switch switchEligibility(for: target) {
+        case .available:
+            break
+        case .alreadyActive:
+            switchNotice = SwitchNotice(kind: .error, message: "This account is already active.")
+            return false
+        case .unavailable(let reason):
+            switchNotice = SwitchNotice(kind: .error, message: reason)
+            return false
+        }
+        guard let current = accounts.first, let index = accounts.firstIndex(of: target),
+              let old = states[current.id], let next = states[target.id],
+              let oldEmail = old.info?.email, let nextEmail = next.info?.email else {
+            switchNotice = SwitchNotice(kind: .error, message: "Check both Codex sign-ins before switching.")
+            return false
+        }
+        let home = URL(fileURLWithPath: current.home).standardizedFileURL
+        guard home.path == switchEnvironment.defaultCodexHome().standardizedFileURL.path else {
+            switchNotice = SwitchNotice(kind: .error, message: "Switching requires the default ~/.codex home.")
+            return false
+        }
+        guard switchEnvironment.isExecutableFile(executablePath) else {
+            switchNotice = SwitchNotice(kind: .error, message: "Codex CLI was not found. Choose its executable in Preferences.")
+            return false
+        }
+        let desktopApp = switchEnvironment.desktopAppURL()
+        let desktopCLI: URL?
+        if let desktopApp {
+            let bundled = desktopApp.appendingPathComponent("Contents/Resources/codex-cli/bin/codex")
+            guard switchEnvironment.isExecutableFile(bundled.path) else {
+                switchNotice = SwitchNotice(kind: .error, message: "ChatGPT desktop was found, but its bundled Codex CLI is unavailable.")
+                return false
+            }
+            desktopCLI = bundled
+        } else {
+            desktopCLI = nil
+        }
+        func requireClosedDesktop() throws {
+            guard !switchEnvironment.isDesktopRunning() else {
+                throw DeskError.message("Quit ChatGPT desktop with ⌘Q, then try again.")
+            }
+        }
+        let verifier = switchEnvironment.verifyLogin ?? Self.liveVerifyLogin
+        let cli = URL(fileURLWithPath: executablePath)
+        let distinctDesktopCLI: URL? = desktopCLI.flatMap { desktop in
+            desktop.resolvingSymlinksInPath() == cli.resolvingSymlinksInPath() ? nil : desktop
+        }
+
+        // Probe separate Codex homes in parallel while keeping checks against
+        // ~/.codex sequential so two engines never race on the same auth.json.
+        func verifyPair(currentExpected: AccountState, targetExpected: AccountState) async throws {
+            async let targetCheck: Void = verifier(target, cli, targetExpected)
+            async let currentCheck: Void = {
+                try await verifier(current, cli, currentExpected)
+                if let desktop = distinctDesktopCLI {
+                    try await verifier(current, desktop, currentExpected)
+                }
+            }()
+            _ = try await (targetCheck, currentCheck)
+        }
+
+        switching = true
+        switchingTargetID = target.id
+        switchNotice = SwitchNotice(kind: .progress, message: "Checking both Codex logins…")
+        defer {
+            switching = false
+            switchingTargetID = nil
+            if autoRefreshAfterSwitch {
+                Task { await refreshAll() }
+            }
+        }
+        do {
+            try requireClosedDesktop()
+            let action = try CodexSwitch(current: home, saved: target, root: storage.root)
+            for id in [current.id, target.id] {
+                await refreshes[id]?.value
+                clientIDs[id] = nil
+                await clients.removeValue(forKey: id)?.close()
+            }
+            try await verifyPair(currentExpected: old, targetExpected: next)
+            try requireClosedDesktop()
+            switchNotice = SwitchNotice(kind: .progress, message: "Verifying the new login…")
+            try action.exchange()
+            states[current.id] = nil
+            states[target.id] = nil
+            var updated = accounts
+            updated[0].label = target.label
+            updated[0].chromeProfile = target.chromeProfile
+            updated[0].expectedEmail = nil
+            updated[index].label = current.label == "Current Codex account" ? oldEmail : current.label
+            updated[index].chromeProfile = current.chromeProfile
+            updated[index].expectedEmail = oldEmail
+            do {
+                try await verifyPair(currentExpected: next, targetExpected: old)
+                try storage.save(updated)
+            } catch {
+                do { try action.exchange() }
+                catch {
+                    states[current.id] = nil
+                    states[target.id] = nil
+                    throw DeskError.message("Rollback failed. Check both account emails before using Codex or reconnecting.")
+                }
+                throw DeskError.message("Restored the previous login. " + error.localizedDescription)
+            }
+            preferences.set(updated[0].label, forKey: "currentAccountLabel")
+            preferences.set(updated[0].chromeProfile, forKey: "currentChromeProfile")
+            accounts = updated
+            states[current.id] = AccountState(info: next.info, workspaceID: next.workspaceID)
+            states[target.id] = AccountState(info: old.info, workspaceID: old.workspaceID)
+            selectedID = current.id
+            let confirmation = desktopCLI != nil
+                ? "Switched to \(nextEmail). Both Codex engines verified the login. Open a new CLI session and relaunch ChatGPT."
+                : "Switched to \(nextEmail). Codex CLI verified the login. Open a new CLI session to use this account."
+            switchNotice = SwitchNotice(kind: .success, message: confirmation)
+            return true
+        } catch {
+            switchNotice = SwitchNotice(kind: .error, message: error.localizedDescription)
+            return false
+        }
+    }
+
     func refreshAll() async {
         await withTaskGroup(of: Void.self) { group in
             for account in accounts where pendingLogin?.accountID != account.id {
@@ -148,7 +386,7 @@ struct PendingLogin {
     }
 
     func refresh(_ id: String) async {
-        guard !isDemo else { return }
+        guard !switching, !isDemo else { return }
         if let task = refreshes[id] { return await task.value }
         guard let account = accounts.first(where: { $0.id == id }), pendingLogin?.accountID != id else { return }
         let task = Task { @MainActor in
@@ -214,6 +452,7 @@ struct PendingLogin {
     }
 
     func renameAccount(_ id: String, label: String) throws {
+        guard !switching else { throw DeskError.message("Wait for the account switch to finish.") }
         guard let index = accounts.firstIndex(where: { $0.id == id }) else { throw DeskError.message("This account is no longer available.") }
         let label = try Self.validatedLabel(label)
         guard isDemo || storageWritable else { throw DeskError.message("Repair saved account settings before editing an account.") }
@@ -256,6 +495,7 @@ struct PendingLogin {
 
     /// Track an existing CLI profile; Claude owns browser login and credentials.
     func connectClaude(label: String, home: String) throws -> String {
+        guard !switching else { throw DeskError.message("Wait for the account switch to finish.") }
         guard !isDemo, storageWritable else { throw DeskError.message("Account changes are unavailable in this mode.") }
         let label = try Self.validatedLabel(label)
         guard accounts.count < 12 else { throw DeskError.message("You can track up to 12 profiles.") }
@@ -276,6 +516,7 @@ struct PendingLogin {
     }
 
     func createAccount(label: String, chromeProfile: String?, expectedEmail: String?) throws -> String {
+        guard !switching else { throw DeskError.message("Wait for the account switch to finish.") }
         guard !isDemo else { throw DeskError.message("Demo mode uses sample accounts. Open the regular app to connect your own.") }
         guard storageWritable else { throw DeskError.message("Repair saved account settings before adding an account.") }
         let label = try Self.validatedLabel(label)
@@ -288,6 +529,7 @@ struct PendingLogin {
     }
 
     func beginSignIn(_ id: String, chromeProfile: String?) async throws {
+        guard !switching else { throw DeskError.message("Wait for the account switch to finish.") }
         guard !isDemo else { throw DeskError.message("Demo mode cannot start sign-in.") }
         guard pendingLogin == nil else { throw DeskError.message("Finish or cancel the current sign-in first.") }
         guard let account = accounts.first(where: { $0.id == id }), account.managed, account.provider == .codex else {
@@ -387,6 +629,7 @@ struct PendingLogin {
     }
 
     func removeAccount(_ id: String) async throws {
+        guard !switching else { throw DeskError.message("Wait for the account switch to finish.") }
         guard !isDemo else { throw DeskError.message("Sample accounts cannot be removed in demo mode.") }
         guard id != "current", storageWritable else { return }
         if pendingLogin?.accountID == id { await cancelSignIn() }
@@ -404,6 +647,7 @@ struct PendingLogin {
     }
 
     func resetConnections() async {
+        guard !switching else { return }
         guard pendingLogin == nil else { message = "Finish sign-in before changing the CLI executable."; return }
         for client in clients.values { await client.close() }
         clients.removeAll(); clientIDs.removeAll()

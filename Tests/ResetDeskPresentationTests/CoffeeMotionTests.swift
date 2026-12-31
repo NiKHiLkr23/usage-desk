@@ -89,7 +89,19 @@ final class CoffeeMotionTests: XCTestCase {
         XCTAssertEqual(backend.released, 1)
     }
 
-    @MainActor func testNativeVisibilitySuspendsWhenOwningWindowOrdersOut() {
+    @MainActor private func waitForValue(
+        _ read: () -> Bool?,
+        equals expected: Bool,
+        timeout: TimeInterval = 1.5
+    ) async {
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if read() == expected { return }
+            try? await Task.sleep(for: .milliseconds(25))
+        }
+    }
+
+    @MainActor func testNativeVisibilitySuspendsWhenOwningWindowOrdersOut() async throws {
         _ = NSApplication.shared
         var observed: [Bool] = []
         let reader = CoffeeVisibilityReader.VisibilityView { observed.append($0) }
@@ -99,16 +111,21 @@ final class CoffeeMotionTests: XCTestCase {
         window.contentView = reader
         defer { window.orderOut(nil); window.contentView = nil }
         window.orderFrontRegardless()
-        pumpAppKit(for: 0.2)
+        await waitForValue({ observed.last }, equals: true)
+        if !window.occlusionState.contains(.visible) {
+            await waitForValue({ observed.last }, equals: false)
+            XCTAssertEqual(observed.last, false, "Occluded headless windows must keep the animation clock suspended")
+            throw XCTSkip("Hosted runner has no visible display occlusion state for ordered windows.")
+        }
         XCTAssertEqual(observed.last, true, "Visible native content must enable the animation clock")
         window.orderOut(nil)
-        pumpAppKit(for: 0.2)
+        await waitForValue({ observed.last }, equals: false)
         XCTAssertEqual(observed.last, false, "A cached but closed popover must suspend its clock")
         window.orderFrontRegardless()
-        pumpAppKit(for: 0.2)
+        await waitForValue({ observed.last }, equals: true)
         XCTAssertEqual(observed.last, true, "Reopening must resume without reacquiring power assertions")
         window.contentView = nil
-        pumpAppKit(for: 0.1)
+        await waitForValue({ observed.last }, equals: false)
         XCTAssertEqual(observed.last, false)
     }
 }

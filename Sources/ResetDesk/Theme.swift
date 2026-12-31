@@ -106,18 +106,22 @@ extension View {
 
 struct DeskButton: ButtonStyle {
     var primary = false
-    func makeBody(configuration: Configuration) -> some View { StyledLabel(configuration: configuration, primary: primary) }
+    var compact = false
+    func makeBody(configuration: Configuration) -> some View {
+        StyledLabel(configuration: configuration, primary: primary, compact: compact)
+    }
     private struct StyledLabel: View {
         let configuration: Configuration
         let primary: Bool
+        let compact: Bool
         @Environment(\.isEnabled) private var enabled
         @State private var hovering = false
         var body: some View {
-            configuration.label.font(.system(size: 11, weight: .medium))
-                .padding(.horizontal, 13).padding(.vertical, 9)
+            configuration.label.font(.system(size: compact ? 10 : 11, weight: .medium))
+                .padding(.horizontal, compact ? 9 : 13).padding(.vertical, compact ? 4 : 9)
                 .foregroundStyle(primary ? DeskTheme.buttonText : DeskTheme.text)
                 .background(primary ? DeskTheme.button : hovering ? DeskTheme.hover : DeskTheme.background, in: Capsule())
-                .overlay(Capsule().stroke(primary ? .clear : DeskTheme.line, lineWidth: 1))
+                .overlay(Capsule().strokeBorder(primary ? .clear : DeskTheme.line, lineWidth: 1))
                 .contentShape(Capsule()).opacity(enabled ? configuration.isPressed ? 0.75 : 1 : 0.45)
                 .onHover { hovering = $0 }
         }
@@ -127,13 +131,15 @@ struct AccentButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View { DeskButton(primary: true).makeBody(configuration: configuration) }
 }
 struct DeskIconButton: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View { IconLabel(configuration: configuration) }
+    var size: CGFloat = 32
+    func makeBody(configuration: Configuration) -> some View { IconLabel(configuration: configuration, size: size) }
     private struct IconLabel: View {
         let configuration: Configuration
+        let size: CGFloat
         @State private var hovering = false
         @Environment(\.isEnabled) private var enabled
         var body: some View {
-            configuration.label.font(.system(size: 14, weight: .regular)).frame(width: 32, height: 32)
+            configuration.label.font(.system(size: size <= 28 ? 13 : 14, weight: .regular)).frame(width: size, height: size)
                 .foregroundStyle(hovering ? DeskTheme.text : DeskTheme.muted)
                 .background(hovering || configuration.isPressed ? DeskTheme.hover : .clear, in: Circle())
                 .contentShape(Circle()).opacity(enabled ? 1 : 0.45).onHover { hovering = $0 }
