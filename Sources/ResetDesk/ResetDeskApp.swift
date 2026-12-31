@@ -44,9 +44,10 @@ import ResetDeskCore
         return draft
     }
     func exchangedAccounts(_ id: String) {
-        let previous = accountDrafts["current"]
-        accountDrafts["current"] = accountDrafts[id]
-        accountDrafts[id] = previous
+        // Clear cached drafts for both exchanged slots so Account Manager
+        // reflects the updated labels, Chrome profiles, and expected email.
+        accountDrafts.removeValue(forKey: "current")
+        accountDrafts.removeValue(forKey: id)
     }
     func createdAccount(_ id: String) {
         accountDrafts[id] = accountDrafts.removeValue(forKey: "new")

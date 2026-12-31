@@ -81,7 +81,7 @@ struct DashboardView: View {
             if let notice = store.switchNotice {
                 HStack {
                     if store.switching { ProgressView().controlSize(.small) }
-                    Text(notice).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+                    Text(notice.message).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                     Spacer()
                     if !store.switching {
                         Button { store.switchNotice = nil } label: { Image(systemName: "xmark") }
