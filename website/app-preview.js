@@ -6,7 +6,7 @@
     { id: 'work', label: 'Work', provider: 'codex', email: 'work@example.com', plan: 'Plus', short: 62, week: 75, reset: '1h 24m', weeklyReset: '4d 8h', credits: 0 },
     { id: 'claude', label: 'Side projects', provider: 'claude', email: 'projects@example.com', plan: 'Pro', short: 72, week: 41, reset: '2h 18m', weeklyReset: '5d 11h', credits: null },
   ];
-  const state = { account: 'personal', tab: 'usage', resetTab: 'earned', page: 'main', detail: 'personal', menu: false, showQuota: true, refresh: '60', refreshing: false };
+  const state = { account: 'personal', activeCodex: 'personal', pendingSwitch: null, switchNotice: '', tab: 'usage', resetTab: 'earned', page: 'main', detail: 'personal', menu: false, showQuota: true, refresh: '60', refreshing: false };
   const observedAt = Date.now();
   const dateLabel = duration => {
     let minutes = 0;
@@ -49,7 +49,21 @@
     });
   }
   function renderAccounts() {
-    get('[data-account-rows]').innerHTML = sample.map(item => `<div class="preview-account-row${item.id === state.account ? ' selected' : ''}"><button class="preview-account-view" type="button" data-view-account="${item.id}" aria-label="View usage for ${escape(name(item))}, ${item.short} percent left"><span class="preview-row-provider">${provider(item)}</span><span class="preview-account-identity"><strong>${escape(name(item))}</strong><span>${item.email}</span></span><span class="preview-account-quota">${item.id === state.account ? icon('check') : ''}<span><strong>${item.short}% left</strong><span>Resets in ${item.reset}</span></span></span></button><button type="button" class="preview-icon-button preview-gear-button" data-manage-account="${item.id}" aria-label="Account settings for ${escape(name(item))}" title="Account settings for ${escape(name(item))}">${icon('gear', 'preview-gear')}</button></div>`).join('');
+    const notice = get('[data-switch-notice]');
+    if (notice) {
+      notice.hidden = !state.switchNotice;
+      notice.innerHTML = state.switchNotice
+        ? `${icon('check', 'preview-switch-check')}<span>${escape(state.switchNotice)}</span><button type="button" class="preview-icon-button preview-switch-dismiss" data-dismiss-switch aria-label="Dismiss switch message">${icon('close')}</button>`
+        : '';
+    }
+    get('[data-account-rows]').innerHTML = sample.map(item => {
+      const codexControl = item.provider !== 'codex'
+        ? ''
+        : item.id === state.activeCodex
+          ? '<span class="preview-active-pill" aria-label="Active Codex login"><span class="preview-active-dot" aria-hidden="true"></span>Active</span>'
+          : `<button type="button" class="preview-switch-button" data-switch-account="${item.id}" aria-label="Switch Codex account to ${escape(name(item))}" title="Preview switching Codex to ${escape(name(item))}">Switch</button>`;
+      return `<div class="preview-account-row${item.id === state.account ? ' selected' : ''}"><button class="preview-account-view" type="button" data-view-account="${item.id}" aria-label="View usage for ${escape(name(item))}, ${item.short} percent left"><span class="preview-row-provider">${provider(item)}</span><span class="preview-account-identity"><span class="preview-account-title"><strong>${escape(name(item))}</strong>${item.id === state.account ? icon('check') : ''}</span><span>${item.email}</span></span><span class="preview-account-quota"><strong class="${quotaClass(item.short)}">${item.short}% left</strong><span>Resets in ${item.reset}</span></span></button>${codexControl}<button type="button" class="preview-icon-button preview-gear-button" data-manage-account="${item.id}" aria-label="Account settings for ${escape(name(item))}" title="Account settings for ${escape(name(item))}">${icon('gear', 'preview-gear')}</button></div>`;
+    }).join('');
   }
   function renderMenu() {
     const menu = get('[data-account-menu]');
@@ -115,6 +129,20 @@
     else if (button.hasAttribute('data-account-picker')) { state.menu = !state.menu; renderMenu(); }
     else if (button.hasAttribute('data-pick-account')) { state.account = button.dataset.pickAccount; state.menu = false; render(); get('[data-account-picker]').focus({ preventScroll: true }); }
     else if (button.hasAttribute('data-view-account')) { state.account = button.dataset.viewAccount; selectTab('usage', true); }
+    else if (button.hasAttribute('data-switch-account')) {
+      const target = sample.find(item => item.id === button.dataset.switchAccount);
+      const dialog = get('[data-switch-dialog]');
+      if (!target || !dialog) return;
+      state.pendingSwitch = target.id;
+      get('[data-switch-dialog-copy]').textContent = `Preview switching the active Codex login to ${target.email}? This browser preview stays in memory and resets on reload. In the Mac app, Usage Desk verifies both Codex engines before completing the switch.`;
+      if (typeof dialog.showModal === 'function') dialog.showModal();
+      else {
+        state.activeCodex = target.id; state.account = target.id;
+        state.switchNotice = `Switched preview to ${target.email}. In the Mac app, Usage Desk verifies Codex identity and rolls back on failure.`;
+        state.pendingSwitch = null; render();
+      }
+    }
+    else if (button.hasAttribute('data-dismiss-switch')) { state.switchNotice = ''; renderAccounts(); }
     else if (button.hasAttribute('data-manage-account')) settings(button.dataset.manageAccount);
     else if (button.hasAttribute('data-manage-selected')) settings(state.account);
     else if (button.hasAttribute('data-detail-usage')) { state.account = state.detail; selectTab('usage', true); }
@@ -165,6 +193,21 @@
     get('[data-name-feedback]').textContent = 'Display name saved.';
     get('[data-preview-label]').focus({ preventScroll: true });
   });
+  const switchDialog = get('[data-switch-dialog]');
+  if (switchDialog) {
+    switchDialog.addEventListener('close', () => {
+      const choice = switchDialog.returnValue;
+      switchDialog.returnValue = '';
+      const target = sample.find(item => item.id === state.pendingSwitch);
+      state.pendingSwitch = null;
+      if (choice === 'confirm' && target) {
+        state.activeCodex = target.id;
+        state.account = target.id;
+        state.switchNotice = `Switched preview to ${target.email}. In the Mac app, Usage Desk verifies Codex identity and rolls back on failure.`;
+        render();
+      }
+    });
+  }
   get('[data-menu-quota]').addEventListener('change', event => { state.showQuota = event.target.checked; get('[data-menu-title]').textContent = state.showQuota ? `${account().short}%` : 'usage desk'; });
   get('[data-preview-interval]').addEventListener('change', event => { state.refresh = event.target.value; });
   render();
